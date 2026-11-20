@@ -1,0 +1,643 @@
+{
+ "version": 1,
+ "key": "KAN-4",
+ "card": {
+  "key": "KAN-4",
+  "issueType": "Story",
+  "summary": "Expona video portfolio on rob.expona.ai, served from the existing object store",
+  "assignee": "pipeline-agent",
+  "sponsor": "rob",
+  "priority": "Medium",
+  "components": [
+   "api",
+   "web"
+  ],
+  "description": "The next-expona platform renders cinematic marketing films through mini-crew-service and stores them in Linode Object Storage: bucket expona-images (us-lax-1), keys videos/\u003cjob_id\u003e/\u003cfile\u003e.mp4 (cinematic.mp4, cinematic-graded.mp4, ...), public-read, with Range support. About 30 films exist today. Add a portfolio of these videos to rob.expona.ai: the Go backend lists and describes them, and the web app gets a /videos page where visitors watch and download them. No upload and no new storage; the bucket is the source of truth and is only read.\nMirrors the local card demo/cards/LIBRARY-1.json.",
+  "acceptanceCriteria": [
+   "AC1: GET /api/videos on the Go backend returns the portfolio as JSON, newest first: for each video an id (the job_id path segment), title, description, url (the public object URL), sizeBytes and lastModified. It is built by listing VIDEO_S3_BUCKET under VIDEO_S3_PREFIX (default videos/) with S3 ListObjectsV2 against VIDEO_S3_ENDPOINT, following continuation tokens.",
+   "AC2: Only real videos are listed: keys ending in .mp4, .webm or .mov whose stored Content-Type (from a HEAD request) is video/*. Objects that fail this check are skipped and logged once; for example videos/6129bfa4-.../product-demo.mp4 is really a PNG. When a job folder holds several videos, prefer cinematic-graded.mp4, then cinematic.mp4, then the newest file.",
+   "AC3: Titles and descriptions come from the curated catalog already committed at server/internal/video/catalog.json (27 entries, keyed by id: {title, description, hidden}), embedded into the binary with go:embed. hidden: true removes a video from the list. A video with no catalog entry is still listed, with the title 'Expona film' and its date (for example 'Expona film · 22 Aug 2026').",
+   "AC4: GET /api/videos/{id}/download responds 302 to a presigned GET URL for that object, valid for 15 minutes, with response-content-disposition=attachment and a filename of expona-\u003cid\u003e.mp4. An id not in the current listing returns 404; an id that is not a UUID returns 400. The id is never used to build an object key except by lookup in the listing.",
+   "AC5: The listing is cached in memory for VIDEO_CACHE_TTL (default 5 minutes), so a page view does not list the bucket. If the store is unreachable or VIDEO_S3_BUCKET is unset, /api/videos returns 503 with a JSON error, and the rest of the server (chat, /health) is unaffected.",
+   "AC6: GoReactChat web has a /videos page titled 'Expona portfolio', linked from the site navigation: a responsive grid of cards, each with an HTML5 player (preload=metadata, playsInline, controls) pointed at the public url, the title, the description, the date and a Download button that links to /api/videos/{id}/download. It has a loading state, an empty state and an error state.",
+   "AC7: Tests. Go: listing with pagination, the type filter and folder preference, catalog titles and the hidden flag, the default title, the cache, 503 on a store failure, and the download redirect (404 for an unknown id, 400 for a non-UUID, and the attachment disposition). Use an httptest S3 stub, never the real bucket. Web: rendering the grid from a fixture, the empty and error states, and the Download link."
+  ]
+ },
+ "status": "cancelled",
+ "reason": "manual",
+ "repos": [
+  {
+   "component": "api",
+   "repo": "notbobutah/GoReactChat",
+   "confidence": 1,
+   "source": "component-map"
+  },
+  {
+   "component": "web",
+   "repo": "notbobutah/GoReactChat",
+   "confidence": 1,
+   "source": "component-map"
+  }
+ ],
+ "guidance": [
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "Plain net/http handlers on the existing mux in server/cmd/lumid/main.go, not a ConnectRPC service. Put the logic in a new package server/internal/video and keep main.go to wiring. Use github.com/minio/minio-go/v7 for list, stat and presign; it works with Linode Object Storage, and next-expona uses the same client.",
+   "scope": "all"
+  },
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "Never proxy video bytes through the API pod. Playback uses the public object URL directly, and download uses a presigned redirect. The pod is a single replica with strategy Recreate and must stay that way.",
+   "scope": "all"
+  },
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "Configuration is environment only: VIDEO_S3_ENDPOINT (https://us-lax-1.linodeobjects.com), VIDEO_S3_REGION (us-lax-1), VIDEO_S3_BUCKET (expona-images), VIDEO_S3_PREFIX (videos/), VIDEO_S3_ACCESS_KEY and VIDEO_S3_SECRET_KEY, and VIDEO_CACHE_TTL. The keys are the existing Linode key labelled expona-images, injected from next-expona-app-secrets. It is not read-only, so use it only to list, stat and presign GETs; never write, delete or presign anything else. Never log them.",
+   "scope": "all"
+  },
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "The browser calls the API same-origin with a relative /api/videos URL, as web/src/lib/chat-client.ts does. Video elements load from expona-images.us-lax-1.linodeobjects.com; if the app sets a Content-Security-Policy, add that origin to media-src only.",
+   "scope": "all"
+  },
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "Reuse the existing Tailwind styling, including the dark: variants. Do not change the chat page, /catalog or /pipeline beyond adding the nav link. Videos are 16:9 and portrait-safe; use object-contain.",
+   "scope": "all"
+  },
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "deploy/** is out of scope for agents. The ConfigMap values, the key injection and the /api/videos ingress route are already in deploy/ on main.",
+   "scope": "all"
+  },
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "catalog.json is curated by the owner from the next-expona assets table. Read it, embed it, and test against your own fixture catalog; do not edit, reorder or regenerate it.",
+   "scope": "all"
+  },
+  {
+   "workItemId": "wi-demo-KAN-4",
+   "author": "rob",
+   "authorRole": "sponsor",
+   "channel": "tracker-comment",
+   "content": "Duplicate of LIBRARY-1: already built, merged (GoReactChat PR #13) and deployed on 2026-11-24. Closing without a new plan.",
+   "scope": "all"
+  }
+ ],
+ "plans": [],
+ "costUsd": 0,
+ "events": [
+  {
+   "seq": 278,
+   "id": "fb2bb8d8-77de-5793-883e-8d792b7a3511",
+   "type": "ap.work.item.assigned.v1",
+   "time": "2026-11-30T14:30:49.046Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "issueType": "Story",
+    "summary": "Expona video portfolio on rob.expona.ai, served from the existing object store",
+    "assignee": "pipeline-agent",
+    "sponsor": "rob",
+    "priority": "Medium",
+    "components": [
+     "api",
+     "web"
+    ],
+    "description": "The next-expona platform renders cinematic marketing films through mini-crew-service and stores them in Linode Object Storage: bucket expona-images (us-lax-1), keys videos/\u003cjob_id\u003e/\u003cfile\u003e.mp4 (cinematic.mp4, cinematic-graded.mp4, ...), public-read, with Range support. About 30 films exist today. Add a portfolio of these videos to rob.expona.ai: the Go backend lists and describes them, and the web app gets a /videos page where visitors watch and download them. No upload and no new storage; the bucket is the source of truth and is only read.\nMirrors the local card demo/cards/LIBRARY-1.json.",
+    "acceptanceCriteria": [
+     "AC1: GET /api/videos on the Go backend returns the portfolio as JSON, newest first: for each video an id (the job_id path segment), title, description, url (the public object URL), sizeBytes and lastModified. It is built by listing VIDEO_S3_BUCKET under VIDEO_S3_PREFIX (default videos/) with S3 ListObjectsV2 against VIDEO_S3_ENDPOINT, following continuation tokens.",
+     "AC2: Only real videos are listed: keys ending in .mp4, .webm or .mov whose stored Content-Type (from a HEAD request) is video/*. Objects that fail this check are skipped and logged once; for example videos/6129bfa4-.../product-demo.mp4 is really a PNG. When a job folder holds several videos, prefer cinematic-graded.mp4, then cinematic.mp4, then the newest file.",
+     "AC3: Titles and descriptions come from the curated catalog already committed at server/internal/video/catalog.json (27 entries, keyed by id: {title, description, hidden}), embedded into the binary with go:embed. hidden: true removes a video from the list. A video with no catalog entry is still listed, with the title 'Expona film' and its date (for example 'Expona film · 22 Aug 2026').",
+     "AC4: GET /api/videos/{id}/download responds 302 to a presigned GET URL for that object, valid for 15 minutes, with response-content-disposition=attachment and a filename of expona-\u003cid\u003e.mp4. An id not in the current listing returns 404; an id that is not a UUID returns 400. The id is never used to build an object key except by lookup in the listing.",
+     "AC5: The listing is cached in memory for VIDEO_CACHE_TTL (default 5 minutes), so a page view does not list the bucket. If the store is unreachable or VIDEO_S3_BUCKET is unset, /api/videos returns 503 with a JSON error, and the rest of the server (chat, /health) is unaffected.",
+     "AC6: GoReactChat web has a /videos page titled 'Expona portfolio', linked from the site navigation: a responsive grid of cards, each with an HTML5 player (preload=metadata, playsInline, controls) pointed at the public url, the title, the description, the date and a Download button that links to /api/videos/{id}/download. It has a loading state, an empty state and an error state.",
+     "AC7: Tests. Go: listing with pagination, the type filter and folder preference, catalog titles and the hidden flag, the default title, the cache, 503 on a store failure, and the download redirect (404 for an unknown id, 400 for a non-UUID, and the attachment disposition). Use an httptest S3 stub, never the real bucket. Web: rendering the grid from a fixture, the empty and error states, and the Download link."
+    ],
+    "assignedBy": "rob",
+    "toAgent": true,
+    "provider": {
+     "id": "10013",
+     "name": "jira",
+     "url": "https://rrmackay.atlassian.net/browse/KAN-4"
+    }
+   }
+  },
+  {
+   "seq": 279,
+   "id": "54ba34ac-5a5a-56b3-812d-1dcf33e2a832",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.328Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "jira-10000",
+    "author": "rob",
+    "body": "Plain net/http handlers on the existing mux in server/cmd/lumid/main.go, not a ConnectRPC service. Put the logic in a new package server/internal/video and keep main.go to wiring. Use github.com/minio/minio-go/v7 for list, stat and presign; it works with Linode Object Storage, and next-expona uses the same client."
+   }
+  },
+  {
+   "seq": 280,
+   "id": "addb1a35-52c4-5565-83a3-540cb9b4e80e",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.340Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "jira-10001",
+    "author": "rob",
+    "body": "Never proxy video bytes through the API pod. Playback uses the public object URL directly, and download uses a presigned redirect. The pod is a single replica with strategy Recreate and must stay that way."
+   }
+  },
+  {
+   "seq": 281,
+   "id": "663c0618-b6b7-5a9b-a0cd-2519d64ac39f",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.344Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "jira-10002",
+    "author": "rob",
+    "body": "Configuration is environment only: VIDEO_S3_ENDPOINT (https://us-lax-1.linodeobjects.com), VIDEO_S3_REGION (us-lax-1), VIDEO_S3_BUCKET (expona-images), VIDEO_S3_PREFIX (videos/), VIDEO_S3_ACCESS_KEY and VIDEO_S3_SECRET_KEY, and VIDEO_CACHE_TTL. The keys are the existing Linode key labelled expona-images, injected from next-expona-app-secrets. It is not read-only, so use it only to list, stat and presign GETs; never write, delete or presign anything else. Never log them."
+   }
+  },
+  {
+   "seq": 282,
+   "id": "99355257-2ac1-5289-9f47-b97e26e5f68e",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.350Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "jira-10003",
+    "author": "rob",
+    "body": "The browser calls the API same-origin with a relative /api/videos URL, as web/src/lib/chat-client.ts does. Video elements load from expona-images.us-lax-1.linodeobjects.com; if the app sets a Content-Security-Policy, add that origin to media-src only."
+   }
+  },
+  {
+   "seq": 283,
+   "id": "8c434c8e-1969-5ea7-bbcc-6d3011e58aac",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.357Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "jira-10004",
+    "author": "rob",
+    "body": "Reuse the existing Tailwind styling, including the dark: variants. Do not change the chat page, /catalog or /pipeline beyond adding the nav link. Videos are 16:9 and portrait-safe; use object-contain."
+   }
+  },
+  {
+   "seq": 284,
+   "id": "ea999a01-2036-5af0-9def-eced1da104d7",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.364Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "jira-10005",
+    "author": "rob",
+    "body": "deploy/** is out of scope for agents. The ConfigMap values, the key injection and the /api/videos ingress route are already in deploy/ on main."
+   }
+  },
+  {
+   "seq": 285,
+   "id": "8ada42d0-0326-5b88-95a0-b612547c4323",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.370Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/jira",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "jira-10006",
+    "author": "rob",
+    "body": "catalog.json is curated by the owner from the next-expona assets table. Read it, embed it, and test against your own fixture catalog; do not edit, reorder or regenerate it."
+   }
+  },
+  {
+   "seq": 286,
+   "id": "e878ccc4-cdba-5690-b5da-b1fdec34d948",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.392Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/card",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "KAN-4-c1796049049392027173",
+    "author": "rob",
+    "body": "Duplicate of LIBRARY-1: already built, merged (GoReactChat PR #13) and deployed on 2026-11-24. Closing without a new plan."
+   }
+  },
+  {
+   "seq": 287,
+   "id": "a25ef825-05ad-549e-b07c-21b6dc4242c9",
+   "type": "ap.work.item.commented.v1",
+   "time": "2026-11-30T14:30:49.415Z",
+   "subject": "work/KAN-4",
+   "causationId": "",
+   "source": "//tracker/card",
+   "actor": {
+    "kind": "human",
+    "id": "tracker:rob",
+    "login": "rob"
+   },
+   "data": {
+    "key": "KAN-4",
+    "commentId": "KAN-4-c1796049049415590276",
+    "author": "rob",
+    "body": "/ap cancel"
+   }
+  },
+  {
+   "seq": 288,
+   "id": "da0fc810-2dcd-5317-802c-318e32f13536",
+   "type": "ap.work.request.received.v1",
+   "time": "2026-11-30T14:30:49.437Z",
+   "subject": "work/KAN-4",
+   "causationId": "fb2bb8d8-77de-5793-883e-8d792b7a3511",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "key": "KAN-4",
+    "trigger": "assignment",
+    "sponsor": "rob"
+   }
+  },
+  {
+   "seq": 289,
+   "id": "8b5f65e2-a8df-54e8-86b7-3644914426d0",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.450Z",
+   "subject": "work/KAN-4",
+   "causationId": "54ba34ac-5a5a-56b3-812d-1dcf33e2a832",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "Plain net/http handlers on the existing mux in server/cmd/lumid/main.go, not a ConnectRPC service. Put the logic in a new package server/internal/video and keep main.go to wiring. Use github.com/minio/minio-go/v7 for list, stat and presign; it works with Linode Object Storage, and next-expona uses the same client.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 290,
+   "id": "f6de0055-ff07-5374-b805-472a270d75fb",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.458Z",
+   "subject": "work/KAN-4",
+   "causationId": "addb1a35-52c4-5565-83a3-540cb9b4e80e",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "Never proxy video bytes through the API pod. Playback uses the public object URL directly, and download uses a presigned redirect. The pod is a single replica with strategy Recreate and must stay that way.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 291,
+   "id": "4bd2fcc8-9741-5f8b-a7f3-22bab2062f55",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.466Z",
+   "subject": "work/KAN-4",
+   "causationId": "663c0618-b6b7-5a9b-a0cd-2519d64ac39f",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "Configuration is environment only: VIDEO_S3_ENDPOINT (https://us-lax-1.linodeobjects.com), VIDEO_S3_REGION (us-lax-1), VIDEO_S3_BUCKET (expona-images), VIDEO_S3_PREFIX (videos/), VIDEO_S3_ACCESS_KEY and VIDEO_S3_SECRET_KEY, and VIDEO_CACHE_TTL. The keys are the existing Linode key labelled expona-images, injected from next-expona-app-secrets. It is not read-only, so use it only to list, stat and presign GETs; never write, delete or presign anything else. Never log them.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 292,
+   "id": "4deea211-82a8-51ca-89c0-38bda2c70eaa",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.474Z",
+   "subject": "work/KAN-4",
+   "causationId": "99355257-2ac1-5289-9f47-b97e26e5f68e",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "The browser calls the API same-origin with a relative /api/videos URL, as web/src/lib/chat-client.ts does. Video elements load from expona-images.us-lax-1.linodeobjects.com; if the app sets a Content-Security-Policy, add that origin to media-src only.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 293,
+   "id": "f5ab2429-c5a5-58d7-afab-ba2261fd158e",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.482Z",
+   "subject": "work/KAN-4",
+   "causationId": "8c434c8e-1969-5ea7-bbcc-6d3011e58aac",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "Reuse the existing Tailwind styling, including the dark: variants. Do not change the chat page, /catalog or /pipeline beyond adding the nav link. Videos are 16:9 and portrait-safe; use object-contain.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 294,
+   "id": "db18a62e-0021-5d58-ad62-031a96546eda",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.491Z",
+   "subject": "work/KAN-4",
+   "causationId": "ea999a01-2036-5af0-9def-eced1da104d7",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "deploy/** is out of scope for agents. The ConfigMap values, the key injection and the /api/videos ingress route are already in deploy/ on main.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 295,
+   "id": "cba69955-4eec-56c8-9200-29bcdc9cdb46",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.500Z",
+   "subject": "work/KAN-4",
+   "causationId": "8ada42d0-0326-5b88-95a0-b612547c4323",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "catalog.json is curated by the owner from the next-expona assets table. Read it, embed it, and test against your own fixture catalog; do not edit, reorder or regenerate it.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 296,
+   "id": "01243bfb-7261-55b6-b967-1b6ddb208b9c",
+   "type": "ap.work.guidance.provided.v1",
+   "time": "2026-11-30T14:30:49.508Z",
+   "subject": "work/KAN-4",
+   "causationId": "e878ccc4-cdba-5690-b5da-b1fdec34d948",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "author": "rob",
+    "authorRole": "sponsor",
+    "channel": "tracker-comment",
+    "content": "Duplicate of LIBRARY-1: already built, merged (GoReactChat PR #13) and deployed on 2026-11-24. Closing without a new plan.",
+    "scope": "all"
+   }
+  },
+  {
+   "seq": 297,
+   "id": "562143fe-aa13-5973-93d8-bb3991fa7fc9",
+   "type": "ap.command.received.v1",
+   "time": "2026-11-30T14:30:49.516Z",
+   "subject": "work/KAN-4",
+   "causationId": "a25ef825-05ad-549e-b07c-21b6dc4242c9",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "commandId": "KAN-4-c1796049049415590276",
+    "command": "cancel",
+    "issuer": "rob",
+    "channel": "tracker-comment"
+   }
+  },
+  {
+   "seq": 298,
+   "id": "4403d718-2291-50b4-8252-635a19502412",
+   "type": "ap.work.request.accepted.v1",
+   "time": "2026-11-30T14:30:49.526Z",
+   "subject": "work/KAN-4",
+   "causationId": "da0fc810-2dcd-5317-802c-318e32f13536",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "candidateRepos": [
+     "notbobutah/GoReactChat",
+     "notbobutah/GoReactChat"
+    ],
+    "sponsor": "rob",
+    "team": "demo",
+    "workItemId": "wi-demo-KAN-4"
+   }
+  },
+  {
+   "seq": 299,
+   "id": "24c46e5f-d7a3-5faa-9276-5831376831e2",
+   "type": "ap.work.repos.resolved.v1",
+   "time": "2026-11-30T14:30:49.526Z",
+   "subject": "work/KAN-4",
+   "causationId": "da0fc810-2dcd-5317-802c-318e32f13536",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "repos": [
+     {
+      "component": "api",
+      "repo": "notbobutah/GoReactChat",
+      "confidence": 1,
+      "source": "component-map"
+     },
+     {
+      "component": "web",
+      "repo": "notbobutah/GoReactChat",
+      "confidence": 1,
+      "source": "component-map"
+     }
+    ]
+   }
+  },
+  {
+   "seq": 300,
+   "id": "efb509e9-d71a-5672-931a-7ad179702645",
+   "type": "ap.work.plan.requested.v1",
+   "time": "2026-11-30T14:30:49.526Z",
+   "subject": "work/KAN-4",
+   "causationId": "da0fc810-2dcd-5317-802c-318e32f13536",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "workItemId": "wi-demo-KAN-4",
+    "version": 1
+   }
+  },
+  {
+   "seq": 301,
+   "id": "cdf394a8-6931-54fa-a801-40f5f5855b77",
+   "type": "ap.command.accepted.v1",
+   "time": "2026-11-30T14:30:49.535Z",
+   "subject": "work/KAN-4",
+   "causationId": "562143fe-aa13-5973-93d8-bb3991fa7fc9",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "commandId": "KAN-4-c1796049049415590276",
+    "command": "cancel"
+   }
+  },
+  {
+   "seq": 302,
+   "id": "f064715f-6a48-5906-bea4-3e61e6f0dc2c",
+   "type": "ap.work.cancelled.v1",
+   "time": "2026-11-30T14:30:49.535Z",
+   "subject": "work/KAN-4",
+   "causationId": "562143fe-aa13-5973-93d8-bb3991fa7fc9",
+   "source": "//ap/work",
+   "actor": {
+    "kind": "system",
+    "id": "agentic-pipeline"
+   },
+   "data": {
+    "reason": "manual",
+    "detail": "cancelled by rob"
+   }
+  }
+ ],
+ "telemetry": []
+}
