@@ -120,10 +120,12 @@ func Build(ctx context.Context, st *event.Store, cfg *config.Config, p Pipeline,
 		if err != nil {
 			return nil, err
 		}
+		card := s.Card
+		card.Components, card.AcceptanceCriteria = list(card.Components), list(card.AcceptanceCriteria)
 		cf := CardFile{
-			Version: Version, Key: s.Key, Card: s.Card, Status: string(s.Status), Reason: s.Reason,
-			Repos: s.Repos, Guidance: s.Guidance, Plans: s.Plans, Approved: s.Approved, CostUSD: s.CostUSD,
-			Telemetry: tel,
+			Version: Version, Key: s.Key, Card: card, Status: string(s.Status), Reason: s.Reason,
+			Repos: list(s.Repos), Guidance: list(s.Guidance), Plans: list(s.Plans), Approved: s.Approved,
+			CostUSD: s.CostUSD, Telemetry: list(tel), Events: []FeedEvent{},
 		}
 		for _, e := range evs {
 			cf.Events = append(cf.Events, FeedEvent{
@@ -137,12 +139,22 @@ func Build(ctx context.Context, st *event.Store, cfg *config.Config, p Pipeline,
 		}
 		idx.Cards = append(idx.Cards, CardSummary{
 			Key: s.Key, Summary: s.Card.Summary, Status: string(s.Status), Sponsor: s.Card.Sponsor,
-			Components: s.Card.Components, CostUSD: s.CostUSD, Started: evs[0].Time.Format(ts),
+			Components: list(s.Card.Components), CostUSD: s.CostUSD, Started: evs[0].Time.Format(ts),
 			Updated: s.Updated.Format(ts), Events: len(evs), File: file,
 		})
 	}
 	sort.Slice(idx.Cards, func(i, j int) bool { return idx.Cards[i].Started > idx.Cards[j].Started })
 	return idx, writeJSON(filepath.Join(dir, "index.json"), idx)
+}
+
+// list turns a nil slice into an empty one. Go encodes nil as null, and the
+// /pipeline page maps over these arrays: an item cancelled before any plan or
+// agent run (KAN-4) published "plans": null and took the whole page down.
+func list[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
 
 func writeJSON(path string, v any) error {
