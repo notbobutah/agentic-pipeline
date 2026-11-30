@@ -177,3 +177,60 @@ func TestFlow(t *testing.T) {
 		t.Fatalf("replay was not idempotent: %d → %d events", n, m)
 	}
 }
+
+// A card cancelled before the dispatcher first runs must never reach the
+// planner. The cancel lands in the log after the plan request, so a check on
+// the state as of that request alone would still pay for a plan.
+func TestCancelBeforeDispatchSkipsThePlanner(t *testing.T) {
+	ctx := context.Background()
+	cfg, card, _ := setup(t)
+	cfg.StateDir = t.TempDir()
+	cat, err := event.LoadCatalog(filepath.Join(repoRoot(t), "demo/catalog.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := event.Open(filepath.Join(cfg.StateDir, "events.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	deps := &Deps{Store: st, Cfg: cfg, Log: log, Agent: &agent.Fake{Dir: filepath.Join(repoRoot(t), "demo/fixtures")}}
+	// The order `ap serve` uses: routing first, the planner in its own group.
+	fast := &event.Dispatcher{Store: st, Log: log, Handlers: []event.Handler{
+		IntakeRouter{deps}, CommentParser{deps}, Orchestrator{deps}, PlanApproval{deps},
+	}}
+	slow := &event.Dispatcher{Store: st, Log: log, Handlers: []event.Handler{Planner{deps}}}
+
+	if _, err := SubmitCard(ctx, st, cfg, card); err != nil {
+		t.Fatal(err)
+	}
+	if err := Comment(ctx, st, cfg, card.Key, "rob", "/ap cancel"); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		p1, err := fast.Step(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p2, err := slow.Step(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p1 && !p2 {
+			break
+		}
+	}
+	s, err := Load(ctx, st, cfg.Tenant, card.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Status != StCancelled {
+		t.Fatalf("status %s, want cancelled", s.Status)
+	}
+	for _, e := range s.Events {
+		if e.Type == TAgentTaskAssigned {
+			t.Fatalf("the planner ran for a cancelled card (%s)", e.Type)
+		}
+	}
+}

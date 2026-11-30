@@ -32,9 +32,20 @@ func (h Planner) Handle(ctx context.Context, e *event.Event) ([]*event.Event, er
 	if st.Status == StCancelled || st.Status == StRejected {
 		return nil, nil
 	}
-	// Idempotency: never re-run an expensive agent for a version already proposed.
-	if full, err := Load(ctx, h.Store, h.Cfg.Tenant, st.Key); err == nil && full.Plan(req.Version) != nil {
-		return nil, nil
+	// Two checks against the item as it is now, not as of e. Both only ever
+	// skip an expensive agent run, so replays cannot reach a different outcome.
+	if full, err := Load(ctx, h.Store, h.Cfg.Tenant, st.Key); err == nil {
+		// Idempotency: never re-run an agent for a version already proposed.
+		if full.Plan(req.Version) != nil {
+			return nil, nil
+		}
+		// Cancelled or rejected after the plan was requested. The check above
+		// on st cannot see that: an item submitted and cancelled before the
+		// dispatcher ran has its cancel later in the log than this request,
+		// and the planner would otherwise still be paid to plan it.
+		if full.Status == StCancelled || full.Status == StRejected {
+			return nil, nil
+		}
 	}
 
 	role := h.Cfg.Agents.Roles["implementation-planner"]
