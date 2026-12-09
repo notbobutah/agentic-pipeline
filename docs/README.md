@@ -39,6 +39,7 @@ The **event model is the spine of the system**. Every external stimulus (a Jira 
 | 12 | [Build Process Events](12-build-process-events.md) | The canonical build lifecycle and 95 typed events emitted inside a job (categories A–Q) |
 | 13 | [Event Handlers](13-event-handlers.md) | Handler registry: categories, subscriptions, idempotency, failure policy |
 | 16 | [Implementation Status](16-implementation-status.md) | What the code implements, the DEMO-1 run, known issues, demo stand-ins vs the design |
+| 17 | [LLM Instrumentation](17-llm-instrumentation.md) | Cost, model choice, failure detection, fallback behaviour and usage reporting across agentic-pipeline, crew-service, next-expona, lumi-neo and fantasy; a shared contract and remediation plan |
 | — | [demo/](demo/README.md) | **Demo:** two GitHub repos + one card, end to end. Plan, runbook and status. |
 | — | [catalog/](catalog/) | Machine-readable `build-events.yaml`, `work-events.yaml`, `handlers.yaml` |
 | — | [Glossary](glossary.md) | Terms |
