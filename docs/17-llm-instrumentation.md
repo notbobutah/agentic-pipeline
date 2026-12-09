@@ -573,13 +573,13 @@ wrapper ──LLMCall──► (async, buffered, at-least-once) ──► llm_ca
 
 ---
 
-## 6. Remediation plan
+## 6. Observations
 
-Ordered by risk times effort. P0 items stop unseen spend or wrong numbers.
+These are observations from the study, grouped by theme. Where a gap is clear, each row says what a change would involve. Nothing here is scheduled: this document is a study, not a work plan. Findings for fantasy, a live project that changes daily, describe commit `abcc3ee` and may already be out of date.
 
-### P0: stop the bleeding
+### 6.1 Unseen spend and wrong numbers
 
-| # | Repo | Change |
+| # | Repo | What a change would involve |
 |---|---|---|
 | 1 | next-expona | Add auth, or a Redis per-IP USD cap, to the six unauthenticated LLM routes (§3.3). Cap `history` length on the marketing persona-chat stream. |
 | 2 | lumi-neo | In `model-client.ts`, capture `message_start.message.usage` and the final `message_delta.usage`, and return usage and `stopReason` from `stream()` and `complete()`. Replace the headless chars/4 estimate with the summed real usage, including on exceptions. |
@@ -587,9 +587,9 @@ Ordered by risk times effort. P0 items stop unseen spend or wrong numbers.
 | 4 | all | Treat `max_tokens` / `length` as a failure class (`truncated`) at every call site that parses structured output. In fantasy, add the check to Anthropic `chat` and to both xAI paths. |
 | 4a | fantasy | Keep the usage the seam already returns. The writer (`ask` and the story call), the decider consumers, and the script-chat and shot-chat routes should collect `usage` and store it on the backlog item as `{ model, inputTokens, outputTokens, usd }` per step, next to `writtenBy`. Add the media renderers' `SpendGuard` totals, so an episode's full cost is on record. |
 
-### P1: one contract
+### 6.2 Toward one contract
 
-| # | Repo | Change |
+| # | Repo | What a change would involve |
 |---|---|---|
 | 5 | next-expona | `llm_calls` ledger table and an ingest endpoint. Rollups by workspace, user, feature and day. Change `/api/usage` to read the rollups. Stop the `crew_usage_metrics` upsert from collapsing workspaces (add `workspace_id` to the key, or retire it in favour of the ledger). |
 | 6 | lumi-neo, next-expona | Shared TypeScript wrapper (§5.2). Move the 11 direct next-expona call sites and the about 18 lumi-neo side calls onto it. Set explicit timeouts and retries. Classify errors using the SDK error types. |
@@ -598,9 +598,9 @@ Ordered by risk times effort. P0 items stop unseen spend or wrong numbers.
 | 9 | agentic-pipeline | Record `usage`, `modelUsage` and the model in `result.json` and `ap.agent.task.completed.v1`. Express money as a decimal string. Implement the H-PRJ-06 cost-attribution projector and `ap.agent.budget.exceeded.v1`. Retry the runner on `rate_limited` and `overloaded`. |
 | 9a | fantasy | Add explicit timeouts (an `AbortSignal` on the xAI fetch; `timeout` and `maxRetries` on the Anthropic client). Retry Grok and Claude on 429, 529 and 5xx the way Jev already does. Read `response.model`, and price and log the **served** model when Anthropic's server-side fallback answers. Replace the silent `.catch(() => undefined)` on the story, progression and judge steps with a logged `fallback_used`, so a draft that skipped its judgement says so. |
 
-### P2: control and visibility
+### 6.3 Control and visibility
 
-| # | Repo | Change |
+| # | Repo | What a change would involve |
 |---|---|---|
 | 10 | all | Feature registry (§5.5) and tier-based model routing with logged requested and served models. Remove the gateway alias collapse in crew-service, or make it explicit per tier. |
 | 11 | all | Redis USD budgets per run, workspace and day. Enforce plan caps. |
